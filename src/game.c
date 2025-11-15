@@ -19,81 +19,6 @@ void printChatFormatted(char *fmt, ...)
     PlayS2Csysmessage(buf, strnlen(buf, sizeof(buf)));
     va_end(args);
 }
-static uint8_t isPlayerInArena(player_t *currentPlayer)
-{
-    int32_t x = currentPlayer->x;
-    int32_t z = currentPlayer->z;
-    const int32_t radiusSquared = GAME_RADIUS * GAME_RADIUS;
-    int distanceSquared = (x - gameData.centerX) * (x - gameData.centerX) + (z - gameData.centerZ) * (z - gameData.centerZ);
-    return distanceSquared < radiusSquared;
-}
-static void setBlock(int32_t x, int32_t z, uint8_t value)
-{
-    size_t index = (x - gameData.centerX + GAME_RADIUS) + (z - gameData.centerZ + GAME_RADIUS) * GAME_RADIUS * 2;
-    if (index / 8 < sizeof(gameData.blocks))
-    {
-        if (value)
-        {
-            gameData.blocks[index / 8] |= (1 << (index % 8));
-        }
-        else
-        {
-            gameData.blocks[index / 8] &= ~(1 << (index % 8));
-        }
-    }
-}
-static uint8_t getBlock(int32_t x, int32_t z)
-{
-    size_t index = (x - gameData.centerX + GAME_RADIUS) + (z - gameData.centerZ + GAME_RADIUS) * GAME_RADIUS * 2;
-    if (index / 8 < sizeof(gameData.blocks))
-    {
-        return (gameData.blocks[index / 8] & (1 << (index % 8))) != 0;
-    }
-    return 0;
-}
-static void drawArena(int32_t centerX, int32_t centerY, int32_t centerZ)
-{
-    int32_t x = 0;
-    int32_t z = 0;
-    gameData.centerX = centerX;
-    gameData.centerY = centerY;
-    gameData.centerZ = centerZ;
-    const int32_t radiusSquared = GAME_RADIUS * GAME_RADIUS;
-    for (z = centerZ - GAME_RADIUS; z <= centerZ + GAME_RADIUS; z++)
-    {
-        for (x = centerX - GAME_RADIUS; x <= centerX + GAME_RADIUS; x++)
-        {
-            int distanceSquared = (x - centerX) * (x - centerX) + (z - centerZ) * (z - centerZ);
-            // construct the player area
-            if (distanceSquared < radiusSquared)
-            {
-                if (getBlock(x, z))
-                {
-                    if ((distanceSquared % 5) == 0)
-                    {
-                        PlayS2Cblock(MINECRAFT_SAND, x, centerY, z);
-                    }
-                    else
-                    {
-                        PlayS2Cblock(MINECRAFT_RED_SAND, x, centerY, z);
-                    }
-                }
-                else
-                {
-                    PlayS2Cblock(MINECRAFT_AIR, x, centerY, z);
-                }
-            }
-            // construct the border
-            else if (distanceSquared - radiusSquared < 2 * GAME_RADIUS && distanceSquared - radiusSquared >= 0)
-            {
-                for (int i = -1; i < 3; i++)
-                {
-                    PlayS2Cblock(MINECRAFT_SANDSTONE, x, centerY + i, z);
-                }
-            }
-        }
-    }
-}
 // ready every player
 static void readyPlayers()
 {
@@ -165,8 +90,6 @@ static void startGame(size_t playerCount)
     {
         printl(LOG_WARN, "deadlock, resting game state\n");
         printChatFormatted("§4Game is in an invalid state! Reseting!");
-        memset(gameData.blocks, 0xff, sizeof(gameData.blocks));
-        drawArena(0, 0, 0);
         gameData.isStarted = 0;
         gameData.initalPlayers = 0;
         gameData.players = 0;
@@ -189,7 +112,6 @@ static void resetPlayer(player_t *currentPlayer)
 // fired when the server is about to start
 void gamePreload()
 {
-    memset(gameData.blocks, 0xff, sizeof(gameData.blocks));
     gameData.startDelay = 1000;
 }
 // fired when a player joins the server and the chunks are loaded
@@ -197,7 +119,6 @@ void gameChunkLoaded(player_t *currentPlayer)
 {
     currentPlayer->gamePlayerData.isSpectating = 1;
     currentPlayer->ability = ABILILTIES_CAN_FLY | ABILILTIES_FLYING;
-    drawArena(0, 0, 0);
 }
 // fired when a player leaves
 void gamePlayerLeft(player_t *currentPlayer)
@@ -235,8 +156,6 @@ void gamePlayerGlobalTick(player_t *currentPlayer)
             if (currentPlayer->gamePlayerData.isPlaying)
             {
                 printChatFormatted("§a%s §ehas won the game!", currentPlayer->name);
-                memset(gameData.blocks, 0xff, sizeof(gameData.blocks));
-                drawArena(0, 0, 0);
                 gameData.isStarted = 0;
                 gameData.initalPlayers = 0;
                 gameData.players = 0;
@@ -252,60 +171,6 @@ void gamePlayerGlobalTick(player_t *currentPlayer)
         }
         if (currentPlayer->gamePlayerData.isPlaying)
         {
-
-            // check if the player is in the arena
-            if (isPlayerInArena(currentPlayer) && (currentPlayer->y >= gameData.centerY + 1) && (currentPlayer->y < gameData.centerY + 3))
-            {
-                int32_t x = floor(currentPlayer->x);
-                int32_t z = floor(currentPlayer->z);
-                if (x == currentPlayer->gamePlayerData.bx && z == currentPlayer->gamePlayerData.bz)
-                {
-                    currentPlayer->gamePlayerData.ongroundtimeout++;
-                }
-                // player is in some corner, so get rid of the blocks
-                if (currentPlayer->gamePlayerData.ongroundtimeout > 70)
-                {
-                    for (int32_t i = -1; i < 2; i++)
-                    {
-                        for (int32_t j = -1; j < 2; j++)
-                        {
-                            if (getBlock(x + i, z + j))
-                            {
-                                setBlock(x + i, z + j, 0);
-                                PlayS2Cblock(MINECRAFT_AIR, x + i, gameData.centerY, z + j);
-                            }
-                        }
-                    }
-                    currentPlayer->gamePlayerData.ongroundtimeout = 0;
-                }
-                if (getBlock(x, z))
-                {
-                    if (currentPlayer->gamePlayerData.timeout > 40)
-                    {
-                        setBlock(x, z, 0);
-                        PlayS2Cblock(MINECRAFT_AIR, x, gameData.centerY, z);
-                        currentPlayer->gamePlayerData.timeout = 0;
-                    }
-                    if (currentPlayer->gamePlayerData.bx != x || currentPlayer->gamePlayerData.bz != z)
-                    {
-                        setBlock(currentPlayer->gamePlayerData.bx, currentPlayer->gamePlayerData.bz, 0);
-                        PlayS2Cblock(MINECRAFT_AIR, currentPlayer->gamePlayerData.bx, gameData.centerY, currentPlayer->gamePlayerData.bz);
-                        currentPlayer->gamePlayerData.bx = x;
-                        currentPlayer->gamePlayerData.bz = z;
-                        currentPlayer->gamePlayerData.timeout = 0;
-                        currentPlayer->gamePlayerData.ongroundtimeout = 0;
-                    }
-                    currentPlayer->gamePlayerData.timeout++;
-                }
-                else
-                {
-                    // check if the player is unscyned
-                    if (currentPlayer->onground)
-                    {
-                        PlayS2Cblock(MINECRAFT_AIR, x, gameData.centerY, z);
-                    }
-                }
-            }
             // check if the player fell down
             if (currentPlayer->y < gameData.centerY - 4)
             {

@@ -1,4 +1,7 @@
 #include "c2s.h"
+#include "world.h"
+#include "s2c.h"
+#include "blocks/blocks.h"
 
 static void PlayC2S_accept_teleportation(player_t *currentPlayer) {}
 static void PlayC2S_block_entity_tag_query(player_t *currentPlayer) {}
@@ -130,7 +133,22 @@ static void PlayC2S_pick_item_from_entity(player_t *currentPlayer) {}
 static void PlayC2S_ping_request(player_t *currentPlayer) {}
 static void PlayC2S_place_recipe(player_t *currentPlayer) {}
 static void PlayC2S_player_abilities(player_t *currentPlayer) {}
-static void PlayC2S_player_action(player_t *currentPlayer) {}
+static void PlayC2S_player_action(player_t *currentPlayer) {
+    int32_t status = readVarInt();
+    int32_t x, y, z;
+    readPosition(&x, &y, &z);
+    readByte(); // Face
+    int32_t sequence = readVarInt();
+
+    if (status == 2) { // Finished digging
+        world_set_block(x, y, z, MINECRAFT_AIR);
+        currentPlayer->block_break_event = 1;
+        currentPlayer->gamePlayerData.bx = x;
+        currentPlayer->gamePlayerData.by = y;
+        currentPlayer->gamePlayerData.bz = z;
+        PlayS2Cblockbreak(currentPlayer, sequence);
+    }
+}
 static void PlayC2S_player_command(player_t *currentPlayer) {}
 static void PlayC2S_player_input(player_t *currentPlayer)
 {
