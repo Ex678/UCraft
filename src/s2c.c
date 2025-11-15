@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "s2c.h"
+#include "world.h"
 #include "enums.h"
 #include "log.h"
 #include "encryption.h"
@@ -268,46 +269,63 @@ void PlayS2Cchunkcenter(player_t *currentPlayer, int32_t x, int32_t z)
   sendVarInt(z);
   sendDone();
 }
-void PlayS2Cchunk(player_t *currentPlayer, int32_t x, int32_t z)
+void PlayS2Cchunk(player_t *currentPlayer, Chunk *chunk)
 {
-  // Thanks to bixilon(https://gitlab.bixilon.de/) for this minimal chunk
-  // generation!
-  char block_entity[256];
-  sendStart();
-  sendPlayPacketHeader(S2C_PLAY_LEVEL_CHUNK_WITH_LIGHT);
-  sendInt(x);
-  sendInt(z);
-  sendVarInt(0); // Heightmap count
-  // switch to another buffer so the size can be appended later on
-  sendSwitchToLocalBuffer(block_entity, sizeof(block_entity));
-  // this part of the chunk depends on the height and logical_height from the
-  // codec since section = logical_height/16 BUT for logical_height > 64
-  // something changes and the client expects the value to be <= 32 hence the
-  // chosen value
-  for (int i = 0; i < 32; i++)
-  {
-    sendShort(0);  // block count
-    sendByte(0);   // blocks singular
-    sendByte(0);   // block id
-    sendByte(0);   // biome singular
-    sendVarInt(0); // biome id
-  }
-  sendByte(0);
-  sendByte(0);
-  sendByte(0);
-  sendVarInt(0);
-  size_t len = sendRevertFromLocalBuffer();
-  sendVarInt(len);
-  sendBuffer(block_entity, len);
-  sendVarInt(0); // block entiies
-  for (int i = 0; i < 4; i++)
-  { // Sky Light Mask,...
-    sendVarInt(1);
-    sendLong(0);
-  }
-  sendVarInt(0); // Sky Light array count
-  sendVarInt(0); // Block Light array count
-  sendDone();
+    char chunk_data_buffer[32768]; // 32 KB buffer for chunk data, should be enough for now
+    sendStart();
+    sendPlayPacketHeader(S2C_PLAY_LEVEL_CHUNK_WITH_LIGHT);
+    sendInt(chunk->x);
+    sendInt(chunk->z);
+
+    // Heightmaps (empty NBT tag)
+    sendByte(TAG_COMPOUND);
+    sendShort(0); // Name length 0
+    sendByte(TAG_END);
+
+    // Switch to a local buffer to construct the main chunk data, so we can prepend its size later
+    sendSwitchToLocalBuffer(chunk_data_buffer, sizeof(chunk_data_buffer));
+
+    for (int i = 0; i < 24; i++) {
+        ChunkSection *section = chunk->sections[i];
+        if (section) {
+            sendShort(section->block_count);
+
+            // Block States (single block type, stone)
+            sendByte(0);   // Bits per entry 0 -> single value palette
+            sendVarInt(1);   // Block ID 1 (stone)
+            sendVarInt(0);   // Data array length 0
+
+            // Biomes (single biome type, plains)
+            sendByte(0);   // Bits per entry 0 -> single value palette
+            sendVarInt(1);   // Biome ID 1 (plains)
+            sendVarInt(0);   // Data array length 0
+        } else {
+            // Empty section
+            sendShort(0); // 0 blocks
+            sendByte(0); // Bits per entry 0 -> single value palette
+            sendVarInt(0); // Block ID 0 (air)
+            sendVarInt(0); // Data array length 0
+            sendByte(0); // Biome bits per entry 0 -> single value palette
+            sendVarInt(0); // Biome ID 0 (plains)
+            sendVarInt(0); // Data array length 0
+        }
+    }
+
+    size_t data_len = sendRevertFromLocalBuffer();
+    sendVarInt(data_len);
+    sendBuffer(chunk_data_buffer, data_len);
+
+    sendVarInt(0); // Block Entities (0 for now)
+
+    // Lighting data
+    sendLong(0); // Sky Light Mask
+    sendLong(0); // Block Light Mask
+    sendLong(0); // Empty Sky Light Mask
+    sendLong(0); // Empty Block Light Mask
+    sendVarInt(0); // Sky Light Arrays count
+    sendVarInt(0); // Block Light Arrays count
+
+    sendDone();
 }
 void PlayS2Cheartbeat(player_t *currentPlayer)
 {

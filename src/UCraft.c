@@ -12,6 +12,7 @@
 #include "s2c.h"
 #include "socketio.h"
 #include "util.h"
+#include "world.h"
 #include "log.h"
 #include "enums.h"
 #include "encryption.h"
@@ -271,28 +272,36 @@ static void s2cHandler()
         }
         if (currentPlayer->chunk_next_event)
         {
-            // dont send multiple chunks at the same time since the client will reject it
-            // TODO: add compression
-            PlayS2Cchunk(currentPlayer, currentPlayer->chunk_x, currentPlayer->chunk_z);
-            if (currentPlayer->chunk_x < CHUNK_SIZE)
-            {
-                currentPlayer->chunk_x++;
+            int32_t view_dist = VIEWDISTANCE < 32 ? VIEWDISTANCE : 32;
+            int32_t center_x = (int32_t)floor(SPAWN_X / 16.0);
+            int32_t center_z = (int32_t)floor(SPAWN_Z / 16.0);
+
+            // Send chunks in a spiral pattern outwards from the center
+            int32_t x = 0, z = 0, dx = 0, dy = -1;
+            int max_dist = view_dist * 2 + 1;
+            for (int i = 0; i < max_dist * max_dist; ++i) {
+                if ((-view_dist / 2 <= x) && (x <= view_dist / 2) && (-view_dist / 2 <= z) && (z <= view_dist / 2)) {
+                    Chunk* chunk = world_get_or_generate_chunk(center_x + x, center_z + z);
+                    if (chunk) {
+                        PlayS2Cchunk(currentPlayer, chunk);
+                    }
+                }
+                if ((x == z) || ((x < 0) && (x == -z)) || ((x > 0) && (x == 1 - z))) {
+                    int temp = dx;
+                    dx = -dy;
+                    dy = temp;
+                }
+                x += dx;
+                z += dy;
             }
-            else
-            {
-                currentPlayer->chunk_x = -CHUNK_SIZE;
-                currentPlayer->chunk_z++;
-            }
-            if (currentPlayer->chunk_z > CHUNK_SIZE)
-            {
-                PlayS2Cgameevent(EVENT_WAIT_LEVEL_CHUNKS, 1.0f);
-                currentPlayer->chunk_x = 0;
-                currentPlayer->chunk_z = 0;
-                currentPlayer->global_buffer_start_index = sendGetGlobalBufferIndex();
-                currentPlayer->chunk_next_event = 0;
-                currentPlayer->chunk_loaded_event = 1;
-                currentPlayer->ingame = 1;
-            }
+
+            PlayS2Cgameevent(EVENT_WAIT_LEVEL_CHUNKS, 1.0f);
+            currentPlayer->chunk_x = center_x;
+            currentPlayer->chunk_z = center_z;
+            currentPlayer->global_buffer_start_index = sendGetGlobalBufferIndex();
+            currentPlayer->chunk_next_event = 0;
+            currentPlayer->chunk_loaded_event = 1;
+            currentPlayer->ingame = 1;
         }
 #ifdef ONLINE_MODE
         if (currentPlayer->encryption_event)
@@ -531,6 +540,11 @@ static void s2cHandler()
                 PlayS2Centitydata(currentPlayer, PLAYER_SKIN_PARTS_FLAGS, ENTITY_DATA_BYTE, currentPlayer->skin_parts);
                 currentPlayer->settings_changed_event = 0;
             }
+            if (currentPlayer->block_break_event)
+            {
+                PlayS2Cblock(MINECRAFT_AIR, currentPlayer->gamePlayerData.bx, currentPlayer->gamePlayerData.by, currentPlayer->gamePlayerData.bz);
+                currentPlayer->block_break_event = 0;
+            }
             gamePlayerGlobalTick(currentPlayer);
             sendRevertFromGlobalBuffer();
         }
@@ -565,6 +579,7 @@ void UCraftCleanup()
 #ifdef ONLINE_MODE_AUTH
     httpsCleanup();
 #endif /*ONLINE_MODE_AUTH*/
+    world_cleanup();
     if (server_fd >= 0)
     {
         U_close(server_fd);
@@ -573,6 +588,11 @@ void UCraftCleanup()
 }
 int UCraftStart(uint8_t *cleanup_flag)
 {
+    if (world_init() != 0)
+    {
+        printl(LOG_ERROR, "Failed to initialize world\\n");
+        return 1;
+    }
     struct sockaddr_in address;
     int opt = 1;
     int addrlen = sizeof(address);

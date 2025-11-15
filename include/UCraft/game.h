@@ -8,7 +8,6 @@ typedef struct player_t player_t;
 // server stuff
 struct gameData_t
 {
-    uint8_t blocks[(2 * GAME_RADIUS * 2 * GAME_RADIUS + 7) / 8]; // bitset
     int32_t centerX, centerY, centerZ;
     size_t initalPlayers;
     size_t players;
@@ -19,7 +18,7 @@ typedef struct gameData_t gameData_t;
 // per player stuff
 struct gamePlayerData_t
 {
-    int32_t bx, bz; // previous block
+    int32_t bx, by, bz; // previous block
     size_t timeout;
     size_t ongroundtimeout;
     uint8_t isPlaying : 1;

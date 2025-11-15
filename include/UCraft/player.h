@@ -68,6 +68,7 @@ struct player_t
   uint8_t rotation_event : 1;
   uint8_t swing_arm_event : 1;
   uint8_t entity_action_event : 1;
+  uint8_t block_break_event: 1;
   // Packet
   uint8_t packet_dispatch_event : 1;
   size_t packet_len, packet_sent, packet_timeout;

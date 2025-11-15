@@ -4,6 +4,8 @@
 #include "enums.h"
 #include "blocks/blocks.h"
 
+typedef struct Chunk Chunk; // Forward declaration
+
 typedef enum S2CPlayPacketId
 {
     S2C_PLAY_BUNDLE_DELIMITER = 0x00,
@@ -190,7 +192,7 @@ void PlayS2Cspawnentity(player_t *currentPlayer, EntityMetadataType type);
 void PlayS2Cpositionrotation(player_t *currentPlayer, double x, double y,
                              double z);
 void PlayS2Cchunkcenter(player_t *currentPlayer, int32_t x, int32_t z);
-void PlayS2Cchunk(player_t *currentPlayer, int32_t x, int32_t z);
+void PlayS2Cchunk(player_t *currentPlayer, Chunk *chunk);
 void PlayS2Cheartbeat(player_t *currentPlayer);
 void PlayS2Crotation(player_t *currentPlayer);
 void PlayS2Cteleport(player_t *currentPlayer, double x, double y, double z);
