@@ -22,6 +22,7 @@ Comparing this server to the vanilla server is unfair because it lacks most, if 
 - The server binary size is approximately 46K bytes without authentication and 90K bytes with the authentication library. Memory usage varies based on the number of active players. In the worst-case scenario with 10 players, heap usage will be around 70K bytes with authentication and 20K bytes without authentication.
 - The maximum clients this server can handle is ```FD_SETSIZE``` which is 1024 clients in most machines but has not been tested.
 
+<!-- A tiny breadcrumb left here by Exe + ChatGPT. -->
 
 ### Credits
 - Thanks to [Bixilon][2] who has helped with major parts of the minecraft protocol
